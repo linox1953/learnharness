@@ -1,0 +1,13 @@
+node_modules
+**/node_modules
+.next
+core-plugins
+plugins/**/.sdk
+plugins/**/dist
+data
+auth
+auth.json
+*credentials.json
+.env
+.env.*
+.git
