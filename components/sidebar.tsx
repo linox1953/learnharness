@@ -39,6 +39,7 @@ import { isInteractionScopeEligible } from "@/components/plugin-input-focus";
 import { InteractionLayersProvider, useInteractionLayers, useOptionalInteractionLayers } from "@/components/interaction-layers";
 import { RecordingSign } from "@/components/recording-sign";
 import { StartupMessage, type StartupMessageOffer } from "@/components/startup-message";
+import { useIsMobile } from "@/components/use-is-mobile";
 
 /**
  * Toggleable sidebar — NOT a modal drawer: no backdrop, no focus theft. It
@@ -117,9 +118,11 @@ declare global {
 	}
 }
 
-const SidebarContext = createContext<{ open: boolean; requestedOpen: boolean; toggle: () => void }>({
+const SidebarContext = createContext<{ open: boolean; requestedOpen: boolean; mobile: boolean; close: () => void; toggle: () => void }>({
 	open: false,
 	requestedOpen: false,
+	mobile: false,
+	close: () => {},
 	toggle: () => {},
 });
 
@@ -142,6 +145,7 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
 	const [open, setOpen] = useState(false);
 	const [narrow, setNarrow] = useState(false);
 	const [mounted, setMounted] = useState(false);
+	const mobile = useIsMobile();
 
 	useEffect(() => {
 		// Electron shell detection (merged chrome, 2026-09-17): keys the
@@ -183,6 +187,16 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
 		return () => window.removeEventListener("resize", onResize);
 	}, []);
 
+	// Mobile (<md): the sidebar is a drawer, not an inline column — start
+	// closed regardless of the stored desktop preference. The preference is
+	// never overwritten here, so desktop sessions still restore as saved.
+	useEffect(() => {
+		if (!mobile) return;
+		setOpen(false);
+	}, [mobile]);
+
+	const close = useCallback(() => setOpen(false), []);
+
 	const toggle = useCallback(() => {
 		// Opening while narrow (auto-closed, or the user's own closed-at-
 		// narrow): ask the shell to widen to the threshold — the resize
@@ -215,7 +229,7 @@ export function SidebarProvider({ children }: { children: React.ReactNode }) {
 	}, [toggle]);
 
 	return (
-		<SidebarContext.Provider value={{ open: open && !narrow, requestedOpen: open, toggle }}>
+		<SidebarContext.Provider value={{ open: open && !narrow, requestedOpen: open, mobile, close, toggle }}>
 			{/* transitions gated on mount: no slide-in flash on page load */}
 			<div className={cn("flex h-dvh", mounted && "[&_.sidebar-motion]:transition-[width,margin,opacity]")}>{children}</div>
 		</SidebarContext.Provider>
@@ -454,7 +468,7 @@ const KIND_FILTER_KEY = "lh:session-kind-filter";
 function SessionsSidebar() {
 	const { appearance: { compactSessionList } } = useAppearance();
 	const interactions = useInteractionLayers();
-	const { open, toggle } = useSidebar();
+	const { open, toggle, mobile, close } = useSidebar();
 	const [chats, setChats] = useState<ChatListItem[] | null>(null);
 	const [query, setQuery] = useState("");
 	const [storedFilter, setKindFilter] = useState<SessionKindFilter>("all");
@@ -474,6 +488,12 @@ function SessionsSidebar() {
 	const pathname = usePathname();
 	const router = useRouter();
 	const { open: openSettings } = useSettingsDialog();
+
+	// The drawer closes on navigation: picking a session IS the drawer's
+	// whole job; on mobile it should not stay over the destination page.
+	useEffect(() => {
+		if (mobile) close();
+	}, [pathname, mobile, close]);
 
 	/* New session (owner, 2026-09-13): NO POST — the button opens the
 	   sessionless draft view; the session is created only when the first
@@ -866,11 +886,14 @@ function SessionsSidebar() {
 	});
 
 	return (
-		<aside
-			data-lh-panel="sidebar"
-			className={cn("sidebar-motion relative shrink-0 overflow-hidden duration-200", open ? "w-72" : "w-0")}
-			aria-hidden={!open}
-		>
+		<>
+			{mobile && open && <div className="fixed inset-0 z-40 bg-black/50" onClick={close} aria-hidden="true" />}
+			<aside
+				data-lh-panel="sidebar"
+				className={cn("sidebar-motion shrink-0 overflow-hidden duration-200",
+					mobile ? (open ? "fixed inset-y-0 left-0 z-50 w-72 shadow-2xl" : "hidden") : open ? "relative w-72" : "relative w-0")}
+				aria-hidden={!open}
+			>
 			<div className="flex h-full w-72 flex-col border-r bg-background">
 				{/* LH wordmark — the owner's header; close toggle sits at the edge.
 				    Merged chrome (2026-09-17): in Electron this band is the
@@ -1253,6 +1276,7 @@ function SessionsSidebar() {
 					onDeleted={onFolderDeleted}
 				/>
 			</aside>
+		</>
 	);
 }
 
