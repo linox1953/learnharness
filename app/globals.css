@@ -360,14 +360,10 @@ body {
 
 	.lh-composer-model {
 		flex: 0 1 auto;
-		flex-direction: column;
-		align-items: stretch;
-		/* The mic gets at least 28px. The model may surrender space, but
-		   no narrower than the full thinking label and its pill chrome. */
+		min-width: 0;
 		--lh-pill-padding: calc(0.125rem + var(--lh-composer-room) * 0.1);
 		--lh-pill-gap: calc(var(--lh-composer-room) * 0.075);
 		--lh-pill-caret: min(1ch, var(--lh-composer-room) * 0.1);
-		min-width: calc(var(--lh-thinking-label-width) + var(--lh-pill-caret) + 2 * var(--lh-pill-padding) + var(--lh-pill-gap) + 2px);
 	}
 	.lh-composer-model > button {
 		justify-content: space-between;
@@ -375,10 +371,15 @@ body {
 		gap: var(--lh-pill-gap);
 	}
 	.lh-composer-model > button > [aria-hidden] { flex: 0 0 var(--lh-pill-caret); overflow: hidden; }
+	/* One line, no stacked reflow (owner): the model pill yields space and
+	   truncates; the thinking pill and the mic stay fixed. */
+	.lh-composer-model > button:first-of-type { flex: 1 1 0; min-width: 0; }
+	.lh-composer-model > button:last-of-type { flex: 0 0 auto; }
 	.lh-composer-model > button:first-of-type > span:first-child {
 		min-width: 0;
 		overflow: hidden;
 		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 }
 
